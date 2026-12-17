@@ -1,0 +1,8 @@
+# Files never uploaded to Cloud Build (secrets and local build output).
+.gcloudignore
+.env
+.env.*
+build/
+.gradle/
+.kotlin/
+*.md

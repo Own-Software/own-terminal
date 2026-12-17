@@ -1,0 +1,36 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+local.properties
+*.keystore
+*.jks
+keystore.properties
+secrets/
+infra/ownterminal.conf
+
+# Build output
+build/
+.gradle/
+.kotlin/
+out/
+*.apk
+*.aab
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Python
+__pycache__/
+*.pyc
+
+# Claude Code: worktrees and personal settings stay local; .claude/skills is shared
+.claude/worktrees/
+.claude/settings.local.json

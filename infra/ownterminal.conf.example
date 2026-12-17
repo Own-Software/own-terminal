@@ -1,0 +1,20 @@
+# Own Terminal infrastructure settings. Copy to infra/ownterminal.conf (gitignored) and fill in.
+# Read by infra/lib.sh: plain KEY=value lines only (no shell code); quotes optional; '#' starts a comment line.
+# {target} is replaced by "test" or "live"; the patterns must contain it so the two environments never share
+# a pool or a service account.
+
+# Google Cloud project ID and region of the Cloud Run services.
+PROJECT=your-gcp-project-id
+REGION=europe-west2
+
+# Cloud Run services are <SERVICE_PREFIX><target> (the budget kill switch locks every service with this prefix).
+SERVICE_PREFIX=ownterminal-backend-
+
+# Workload Identity Federation for phone keys: one pool per target, one OIDC provider (uploaded JWKS) in it.
+POOL_ID_PATTERN=ownterminal-{target}-devices
+PROVIDER_ID=phones
+# Required by Google but never fetched (the keys are uploaded); .invalid can never resolve.
+ISSUER_PATTERN=https://ownterminal-{target}-devices.invalid
+
+# Service account the phones impersonate; its only permission is run.invoker on <SERVICE_PREFIX><target>.
+INVOKER_SA_PATTERN=ownterminal-{target}-invoker

@@ -1,0 +1,42 @@
+# Copy to android/local.properties (gitignored). Never commit local.properties.
+sdk.dir=/home/YOUR_USER/Android/Sdk
+
+# Backend base URL. For development with `adb reverse tcp:8080 tcp:8080`, keep 127.0.0.1.
+backend.url=http://127.0.0.1:8080
+# Terminal Location id from Stripe Dashboard (test mode) -> Terminal -> Locations
+stripe.locationId=tml_REPLACE_ME
+
+# Debug builds only: use Stripe's simulated reader (true) or the real WisePad 3 (false)
+reader.simulated=true
+
+# Phone sign-in, debug build (not secret; see docs/dev-setup.md "Phone sign-in"). Always the TEST pool and invoker.
+# <NUMBER>: gcloud projects describe <project> --format='value(projectNumber)'. Names: infra/ownterminal.conf.
+# auth.audience: the test service URL the ID token is for (also while backend.url is the development machine; the local backend
+# then needs AUTH_AUDIENCE = this URL). Without these lines the app says "This phone isn't set up for payments yet".
+# auth.provider=//iam.googleapis.com/projects/<NUMBER>/locations/global/workloadIdentityPools/ownterminal-test-devices/providers/phones
+# auth.issuer=https://ownterminal-test-devices.invalid
+# auth.invokerSa=ownterminal-test-invoker@<project>.iam.gserviceaccount.com
+# auth.audience=https://ownterminal-backend-test-<NUMBER>.europe-west2.run.app
+
+# Optional: maximum charge in pence (default 100000 = £1,000), receipt description
+# charge.maxPence=100000
+# charge.description=Card payment
+
+# Release builds (android/release.sh test). Must be HTTPS; the build refuses to run otherwise.
+# Test service URL and the test pool's sign-in settings (same values as auth.* above; the audience is the URL).
+# release.backend.url=https://ownterminal-backend-test-<NUMBER>.europe-west2.run.app
+# release.auth.provider=//iam.googleapis.com/projects/<NUMBER>/locations/global/workloadIdentityPools/ownterminal-test-devices/providers/phones
+# release.auth.issuer=https://ownterminal-test-devices.invalid
+# release.auth.invokerSa=ownterminal-test-invoker@<project>.iam.gserviceaccount.com
+# release.stripe.locationId=tml_REPLACE_ME   (defaults to stripe.locationId)
+# Signing keystore OUTSIDE the repo. No password here: android/release.sh asks for it at build time.
+# release.storeFile=/home/YOUR_USER/ownterminal-keys/ownterminal-release.jks
+# release.keyAlias=ownterminal
+# LIVE release (android/release.sh live): ownterminal-backend-live URL, the LIVE pool and invoker (the build refuses test
+# ones) and the LIVE Terminal Location. Only after the owner has approved going live and the live pool exists
+# (infra/device-auth.sh setup live).
+# release.live.backend.url=https://ownterminal-backend-live-<NUMBER>.europe-west2.run.app
+# release.live.auth.provider=//iam.googleapis.com/projects/<NUMBER>/locations/global/workloadIdentityPools/ownterminal-live-devices/providers/phones
+# release.live.auth.issuer=https://ownterminal-live-devices.invalid
+# release.live.auth.invokerSa=ownterminal-live-invoker@<project>.iam.gserviceaccount.com
+# release.live.stripe.locationId=tml_REPLACE_ME

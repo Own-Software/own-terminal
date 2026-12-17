@@ -1,0 +1,17 @@
+<configuration>
+    <!-- JSON lines on stdout: readable by Cloud Run / Cloud Logging and `docker logs | jq`. -->
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <fieldNames>
+                <levelValue>[ignore]</levelValue>
+                <version>[ignore]</version>
+            </fieldNames>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+    <logger name="io.netty" level="WARN"/>
+    <logger name="io.ktor.server.Application" level="INFO"/>
+</configuration>
