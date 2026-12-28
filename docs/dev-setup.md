@@ -6,7 +6,7 @@
 |------|-------|
 | JDK 17 | Both projects use Gradle toolchains to pick 17 (a newer JDK may be the shell default). |
 | Gradle | Always use the wrapper, `./gradlew`. |
-| Android SDK | Command-line tools, platform-tools (`adb`), SDK platforms 36 and 37, build-tools 36.1.0. Accept the licences. Set `ANDROID_HOME` and put `platform-tools` on `PATH`. |
+| Android SDK | Command-line tools, platform-tools (`adb`), SDK platforms 36 and 37 (packages `platforms;android-36` and `platforms;android-37.0`), build-tools 36.1.0. Accept the licences. Set `ANDROID_HOME` and put `platform-tools` on `PATH`. |
 
 Put the SDK location in `android/local.properties` as `sdk.dir=...` (see `android/local.properties.example`).
 
