@@ -5,9 +5,9 @@ Where a detail below is "from memory", verify it against the current Stripe Term
 
 ## 1. Context
 
-- Owner: whoever runs their own instance of this project. Assumed here: a UK sole trader, GBP only, who already takes payments with Stripe (Tap to Pay via the Stripe Dashboard app).
+- Owner: whoever runs their own instance of this project. Assumed here: a small UK business, GBP only, that already takes payments with Stripe (Tap to Pay via the Stripe Dashboard app).
 - Reader: **BBPOS WisePad 3** (Bluetooth card reader). It pairs with the **phone**, not the development machine.
-- User of the app: a shop assistant or relative of the owner, **on one Android phone**. Non-technical: the UI must be dead simple.
+- User of the app: anyone taking payments for the business, **on one Android phone**. Non-technical: the UI must be dead simple.
 - The owner keeps using the Stripe Dashboard app, so refunds and the payment list can stay there in v1.
 - Development: a Git repo, a Linux, macOS or Windows development machine, a coding agent does the coding and testing.
 - **Test mode only** until the owner explicitly says to go live.
