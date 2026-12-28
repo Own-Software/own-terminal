@@ -158,7 +158,7 @@ A private VPN is also a valid way to let the phone reach the backend **during de
 
 ### Phase 5 status
 Done in test mode: Cloud Run `ownterminal-backend-test` (London) with secrets in Secret Manager, a £1 budget with an automatic
-kill switch, the pending PaymentIntent persisted on the phone, and a signed R8 release APK (keystore password typed at
+kill switch (since removed; the budget now only sends emails), the pending PaymentIntent persisted on the phone, and a signed R8 release APK (keystore password typed at
 build time) installed on a test phone and tested against the deployed backend, including off the home network
 (test-report "Release build"). Docs: `docs/deploy.md`, `docs/user-guide.md`. Still open: the test-card rows (see Phase 4 status).
 
