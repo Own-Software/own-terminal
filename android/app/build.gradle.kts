@@ -178,7 +178,7 @@ val releaseProblems = buildList {
     if (releaseTarget != "test" && releaseTarget != "live") add("ownterminal.target must be test or live, not $releaseTarget")
     if (!releaseBackendUrl.startsWith("https://")) add("the $releaseTarget backend URL must be an https:// URL")
     // A live build may only talk to the live service, and a test build never to it.
-    if (isLiveRelease && !releaseBackendUrl.contains("ownterminal-backend-live")) add("live build must use the ownterminal-backend-live URL")
+    if (isLiveRelease && !releaseBackendUrl.contains("-live")) add("live build must use the live backend URL (<SERVICE_PREFIX>live in infra/ownterminal.conf)")
     if (!isLiveRelease && releaseBackendUrl.contains("-live")) add("test build must not use a live backend URL")
     // Phone sign-in: the target's own pool and invoker, so a test build can never sign in to live and vice versa.
     if (!providerName.matches(releaseAuthProvider)) {
