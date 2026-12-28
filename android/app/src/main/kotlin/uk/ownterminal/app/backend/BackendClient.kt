@@ -9,7 +9,7 @@ import java.net.URL
 
 /**
  * [serverAnswered] is true when our backend (or Google's front door in front of it) was reached but refused or
- * answered wrongly: an HTTP error such as Cloud Run's 403 when the service is closed or the budget kill switch fired,
+ * answered wrongly: an HTTP error such as Cloud Run's 403 when the service is closed,
  * or a bad body. The phone's internet works; the problem is on the server side. [httpCode] is the status, if any.
  */
 class BackendException(
@@ -35,7 +35,7 @@ interface IdTokenSource {
  * Every request carries the phone's Google ID token twice: `X-Serverless-Authorization` is what Cloud Run checks
  * (it then lets the request reach the backend at all), `Authorization` is what the backend checks itself. On a 401
  * the token is dropped and the request is sent once more with a fresh one; a second 401 is final (never a loop).
- * A 403 (service closed, kill switch) is never retried: a new token can't change it.
+ * A 403 (service closed) is never retried: a new token can't change it.
  *
  * [log] gets codes and timings only, never a token.
  */

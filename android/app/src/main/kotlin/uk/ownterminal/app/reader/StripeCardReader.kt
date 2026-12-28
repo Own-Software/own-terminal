@@ -132,7 +132,7 @@ class StripeCardReader(
 
     /**
      * Why the last connection-token request failed ([TokenProblem.NONE] if it worked): our backend refusing (e.g. the
-     * budget kill switch), this phone not enrolled, its clock wrong, or no internet. Decides the advice shown, since
+     * server being closed), this phone not enrolled, its clock wrong, or no internet. Decides the advice shown, since
      * "check the internet" is wrong for all but the last. Every token request updates it; the SDK asks whenever it
      * has no valid token, so it is current whenever a token problem is what's stopping the SDK.
      */

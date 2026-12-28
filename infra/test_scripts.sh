@@ -296,6 +296,18 @@ fresh_stub; echo '{"etag": "e"}' >"$STUB/policy.json"; echo off >"$STUB/iam_chec
 in_mode 'open_svc test'
 check "IAM check off: open warns" has "invoker IAM check turned OFF"
 
+fresh_stub; echo '{"etag": "e"}' >"$STUB/policy.json"
+in_mode 'open_svc test --public || echo "open returned $?"; echo "after open"'
+check "open --public: refused (non-zero)" rc_not0
+check "  as an unknown option" has "unknown option --public"
+check "  with usage" has "infra/mode.sh open"
+check "  and stops the script" lacks "after open"
+check "  without touching IAM" eval '! called "add-iam-policy-binding"'
+
+fresh_stub; echo '{"etag": "e", "bindings": [{"role": "roles/run.invoker", "members": ["allUsers"]}]}' >"$STUB/policy.json"
+in_mode 'open_svc test'
+check "open on a PUBLIC service: warns still PUBLIC" has "still PUBLIC"
+
 echo "== mode.sh revoke"
 
 KID=phone-8-0123456789

@@ -5,13 +5,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class ConfigTest {
-    private val goodToken = "a".repeat(64)
+    private val aud = "https://ownterminal-backend-test-123.europe-west2.run.app"
+    private val sa = "ownterminal-test-invoker@example-project.iam.gserviceaccount.com"
 
     private fun env(vararg pairs: Pair<String, String>) =
-        mapOf("STRIPE_SECRET_KEY" to "rk_test_abc", "API_TOKEN" to goodToken) + pairs
+        mapOf("STRIPE_SECRET_KEY" to "rk_test_abc", "AUTH_AUDIENCE" to aud, "ALLOWED_INVOKERS" to sa) + pairs
 
     @Test
     fun `accepts restricted test key with defaults`() {
@@ -31,7 +31,7 @@ class ConfigTest {
 
     @Test
     fun `missing key is rejected`() {
-        assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(mapOf("API_TOKEN" to goodToken)) }
+        assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(mapOf("AUTH_AUDIENCE" to aud, "ALLOWED_INVOKERS" to sa)) }
     }
 
     @Test
@@ -54,11 +54,6 @@ class ConfigTest {
     }
 
     @Test
-    fun `short api token is rejected`() {
-        assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(env("API_TOKEN" to "short")) }
-    }
-
-    @Test
     fun `bad location id is rejected`() {
         assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(env("STRIPE_LOCATION_ID" to "loc_1")) }
     }
@@ -67,58 +62,43 @@ class ConfigTest {
     fun `toString never contains secrets`() {
         val s = AppConfig.fromEnv(env()).toString()
         assertFalse(s.contains("rk_test_abc"))
-        assertFalse(s.contains(goodToken))
     }
 
-    private val aud = "https://ownterminal-backend-test-123.europe-west2.run.app"
-    private val sa = "ownterminal-test-invoker@example-project.iam.gserviceaccount.com"
-
-    private fun idOnly(vararg pairs: Pair<String, String>) =
-        mapOf("STRIPE_SECRET_KEY" to "rk_test_abc", "AUTH_AUDIENCE" to aud, "ALLOWED_INVOKERS" to sa) + pairs
+    private fun idOnly(vararg pairs: Pair<String, String>) = env(*pairs)
 
     @Test
-    fun `legacy token only, as before`() {
-        val c = AppConfig.fromEnv(env())
-        assertEquals(goodToken, c.apiToken)
-        assertEquals(null, c.authAudience)
-        assertEquals("auth: id-token: off, legacy-token: on", c.authSummary)
-    }
-
-    @Test
-    fun `API_TOKEN is optional with ID-token auth`() {
+    fun `reads audience and invokers, summary has the count only`() {
         val c = AppConfig.fromEnv(idOnly())
-        assertEquals(null, c.apiToken)
         assertEquals(aud, c.authAudience)
         assertEquals(setOf(sa), c.allowedInvokers)
-        assertEquals("auth: id-token (1 invokers), legacy-token: off", c.authSummary)
+        assertEquals("auth: id-token (1 invokers)", c.authSummary)
     }
 
     @Test
-    fun `both methods during the migration`() {
-        val c = AppConfig.fromEnv(idOnly("API_TOKEN" to goodToken))
-        assertEquals("auth: id-token (1 invokers), legacy-token: on", c.authSummary)
+    fun `a leftover API_TOKEN is ignored`() {
+        val c = AppConfig.fromEnv(idOnly("API_TOKEN" to "a".repeat(64)))
+        assertEquals("auth: id-token (1 invokers)", c.authSummary)
+        assertFalse(c.toString().contains("a".repeat(64)))
     }
 
     @Test
-    fun `no auth method is refused`() {
+    fun `config without AUTH_AUDIENCE fails`() {
         assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(mapOf("STRIPE_SECRET_KEY" to "rk_test_abc")) }
         assertFailsWith<IllegalArgumentException> {
-            AppConfig.fromEnv(mapOf("STRIPE_SECRET_KEY" to "rk_test_abc", "API_TOKEN" to " ", "AUTH_AUDIENCE" to ""))
+            AppConfig.fromEnv(mapOf("STRIPE_SECRET_KEY" to "rk_test_abc", "API_TOKEN" to "a".repeat(64), "AUTH_AUDIENCE" to ""))
         }
+        assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(env("AUTH_AUDIENCE" to "")) }
     }
 
     @Test
     fun `audience without allow-list is refused`() {
         assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(idOnly("ALLOWED_INVOKERS" to "")) }
         assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(idOnly("ALLOWED_INVOKERS" to " , ")) }
-        assertFailsWith<IllegalArgumentException> {
-            AppConfig.fromEnv(env("AUTH_AUDIENCE" to aud))
-        }
     }
 
     @Test
     fun `allow-list without audience is refused`() {
-        assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(env("ALLOWED_INVOKERS" to sa)) }
+        assertFailsWith<IllegalArgumentException> { AppConfig.fromEnv(env("AUTH_AUDIENCE" to "", "ALLOWED_INVOKERS" to sa)) }
     }
 
     @Test
@@ -146,20 +126,12 @@ class ConfigTest {
     }
 
     @Test
-    fun `toString and auth summary never contain the token or emails`() {
-        val c = AppConfig.fromEnv(idOnly("API_TOKEN" to goodToken))
+    fun `toString and auth summary never contain emails or the audience`() {
+        val c = AppConfig.fromEnv(idOnly())
         for (s in listOf(c.toString(), c.authSummary)) {
-            assertFalse(s.contains(goodToken))
-            assertFalse(s.contains('@'))
+                assertFalse(s.contains('@'))
             assertFalse(s.contains(aud))
         }
-    }
-
-    @Test
-    fun `constant time compare`() {
-        assertTrue(constantTimeEquals("abc", "abc"))
-        assertFalse(constantTimeEquals("abc", "abd"))
-        assertFalse(constantTimeEquals("abc", "abcd"))
     }
 
     @Test

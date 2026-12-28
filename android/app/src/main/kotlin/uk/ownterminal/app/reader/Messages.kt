@@ -67,7 +67,7 @@ object Messages {
     const val PAYMENT_SERVER_UNREACHABLE =
         "Can't reach the payment server. Check the phone's internet connection, then tap Connect."
 
-    /** Our backend answered with an error (e.g. the budget kill switch): checking the internet won't help. */
+    /** Our backend answered with an error (e.g. the server is closed): checking the internet won't help. */
     const val SERVER_PROBLEM = "Our payment server isn't working (the internet is fine). Call for help."
 
     /** Google doesn't accept this phone's key (yet): it needs enrolling (owner-approved wording). */

@@ -11,7 +11,8 @@ Newest first. Each entry: what, why, and where it differs from the plan.
   request reaches the container, and doesn't bill refused requests. A key per phone can also be revoked on its own.
 - **Residual risk.** Spend from an enrolled phone, or from any other cause, only triggers an email. The emergency stop
   is `infra/mode.sh close test|live`; each service is capped at 2 instances.
-- The backend still supports `API_TOKEN`, and the kill switch's code is still in `infra/`, but neither is in use.
+- **Code.** The backend no longer knows `API_TOKEN` (a leftover one in the environment is ignored) and requires
+  `AUTH_AUDIENCE` and `ALLOWED_INVOKERS` at startup. `infra/budget-killswitch` and `mode.sh open --public` are removed.
 
 ## 2026-11-24: The app signs in with its device key; `BACKEND_API_TOKEN` removed
 

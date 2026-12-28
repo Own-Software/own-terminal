@@ -11,11 +11,10 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-private const val TOKEN = "test-api-token-0123456789abcdef0123456789abcdef"
+private const val STATIC_TOKEN = "test-api-token-0123456789abcdef0123456789abcdef"
 
 /** Mocked Stripe client: records calls, returns a canned secret or throws. */
 class FakeStripeGateway(
@@ -34,15 +33,7 @@ class FakeStripeGateway(
 class ApplicationTest {
     private fun config(rateLimit: Int = 30, location: String? = null) = AppConfig(
         stripeSecretKey = "rk_test_not_a_real_key",
-        apiToken = TOKEN,
         stripeLocationId = location,
-        rateLimitPerMinute = rateLimit,
-    )
-
-    /** ID-token auth on; the legacy token only if [legacy]. */
-    private fun idConfig(legacy: Boolean, rateLimit: Int = 30) = AppConfig(
-        stripeSecretKey = "rk_test_not_a_real_key",
-        apiToken = if (legacy) TOKEN else null,
         rateLimitPerMinute = rateLimit,
         authAudience = TestIdTokens.AUDIENCE,
         allowedInvokers = setOf(TestIdTokens.INVOKER),
@@ -51,7 +42,7 @@ class ApplicationTest {
     private fun withApp(
         stripe: StripeGateway = FakeStripeGateway(),
         cfg: AppConfig = config(),
-        auth: GoogleIdTokenAuth? = if (cfg.authAudience != null) TestIdTokens.auth() else null,
+        auth: GoogleIdTokenAuth = TestIdTokens.auth(),
         block: suspend ApplicationTestBuilder.() -> Unit,
     ) = testApplication {
         application { module(cfg, stripe, auth) }
@@ -83,7 +74,7 @@ class ApplicationTest {
 
     @Test
     fun `connection token with valid token returns secret and no-store`() = withApp {
-        val res = client.post("/connection_token") { bearerAuth(TOKEN) }
+        val res = client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
         assertEquals(HttpStatusCode.OK, res.status)
         assertEquals("""{"secret":"pst_test_fake_secret"}""", res.bodyAsText())
         assertEquals("no-store", res.headers[HttpHeaders.CacheControl])
@@ -94,21 +85,21 @@ class ApplicationTest {
     fun `connection token is scoped to the configured location`() {
         val fake = FakeStripeGateway()
         withApp(stripe = fake, cfg = config(location = "tml_123")) {
-            client.post("/connection_token") { bearerAuth(TOKEN) }
+            client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
         }
         assertEquals(listOf<String?>("tml_123"), fake.calls)
     }
 
     @Test
     fun `GET on connection token is not allowed`() = withApp {
-        val res = client.get("/connection_token") { bearerAuth(TOKEN) }
+        val res = client.get("/connection_token") { bearerAuth(TestIdTokens.token()) }
         assertFalse(res.status.isSuccess())
     }
 
     @Test
     fun `Stripe failure maps to 502 without leaking details`() =
         withApp(stripe = FakeStripeGateway(failWith = ApiConnectionException("boom rk_test_secretpart"))) {
-            val res = client.post("/connection_token") { bearerAuth(TOKEN) }
+            val res = client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
             assertEquals(HttpStatusCode.BadGateway, res.status)
             val body = res.bodyAsText()
             assertEquals("""{"error":"stripe_error"}""", body)
@@ -118,7 +109,7 @@ class ApplicationTest {
     @Test
     fun `unexpected failure maps to 500`() =
         withApp(stripe = FakeStripeGateway(failWith = IllegalStateException("x"))) {
-            val res = client.post("/connection_token") { bearerAuth(TOKEN) }
+            val res = client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
             assertEquals(HttpStatusCode.InternalServerError, res.status)
             assertEquals("""{"error":"internal_error"}""", res.bodyAsText())
         }
@@ -126,9 +117,9 @@ class ApplicationTest {
     @Test
     fun `rate limit returns 429 once the bucket is empty`() = withApp(cfg = config(rateLimit = 3)) {
         repeat(3) {
-            assertEquals(HttpStatusCode.OK, client.post("/connection_token") { bearerAuth(TOKEN) }.status)
+            assertEquals(HttpStatusCode.OK, client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }.status)
         }
-        val res = client.post("/connection_token") { bearerAuth(TOKEN) }
+        val res = client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
         assertEquals(HttpStatusCode.TooManyRequests, res.status)
     }
 
@@ -141,17 +132,17 @@ class ApplicationTest {
         repeat(3) {
             assertEquals(HttpStatusCode.Unauthorized, client.post("/connection_token").status, "no-token request")
         }
-        val res = client.post("/connection_token") { bearerAuth(TOKEN) }
+        val res = client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
         assertEquals(HttpStatusCode.OK, res.status)
     }
 
     @Test
     fun `31st valid request in a minute is 429 with Retry-After`() = withApp {
         repeat(30) {
-            val res = client.post("/connection_token") { bearerAuth(TOKEN) }
+            val res = client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
             assertEquals(HttpStatusCode.OK, res.status, "valid request #${it + 1}")
         }
-        val res = client.post("/connection_token") { bearerAuth(TOKEN) }
+        val res = client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
         assertEquals(HttpStatusCode.TooManyRequests, res.status)
         assertEquals("""{"error":"rate_limited"}""", res.bodyAsText())
         val retryAfter = res.headers[HttpHeaders.RetryAfter]
@@ -161,7 +152,7 @@ class ApplicationTest {
     // ---- Google ID tokens ----
 
     @Test
-    fun `valid ID token returns a connection token`() = withApp(cfg = idConfig(legacy = true)) {
+    fun `valid ID token returns a connection token`() = withApp(cfg = config()) {
         val res = client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
         assertEquals(HttpStatusCode.OK, res.status)
         assertEquals("""{"secret":"pst_test_fake_secret"}""", res.bodyAsText())
@@ -170,7 +161,7 @@ class ApplicationTest {
     @Test
     fun `invalid ID tokens are 401 and never call Stripe`() {
         val fake = FakeStripeGateway()
-        withApp(stripe = fake, cfg = idConfig(legacy = true)) {
+        withApp(stripe = fake, cfg = config()) {
             val bad = listOf(
                 TestIdTokens.token(TestIdTokens.claims("aud" to "https://wrong.invalid")),
                 TestIdTokens.token(TestIdTokens.claims("exp" to TestIdTokens.NOW_S - 1)),
@@ -185,19 +176,16 @@ class ApplicationTest {
     }
 
     @Test
-    fun `legacy token is accepted alongside ID tokens while configured`() = withApp(cfg = idConfig(legacy = true)) {
-        assertEquals(HttpStatusCode.OK, client.post("/connection_token") { bearerAuth(TOKEN) }.status)
-        assertEquals(HttpStatusCode.OK, client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }.status)
+    fun `a static non-JWT bearer token is 401 and never calls Stripe`() {
+        val fake = FakeStripeGateway()
+        withApp(stripe = fake) {
+            assertEquals(HttpStatusCode.Unauthorized, client.post("/connection_token") { bearerAuth(STATIC_TOKEN) }.status)
+        }
+        assertTrue(fake.calls.isEmpty())
     }
 
     @Test
-    fun `legacy token is refused when API_TOKEN is not set`() = withApp(cfg = idConfig(legacy = false)) {
-        assertEquals(HttpStatusCode.Unauthorized, client.post("/connection_token") { bearerAuth(TOKEN) }.status)
-        assertEquals(HttpStatusCode.OK, client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }.status)
-    }
-
-    @Test
-    fun `failed ID-token auth does not drain the rate limit`() = withApp(cfg = idConfig(legacy = true)) {
+    fun `failed ID-token auth does not drain the rate limit`() = withApp(cfg = config()) {
         val wrongAud = TestIdTokens.token(TestIdTokens.claims("aud" to "https://wrong.invalid"))
         repeat(40) {
             val t = if (it % 2 == 0) wrongAud else "wrong-token-$it"
@@ -207,12 +195,11 @@ class ApplicationTest {
     }
 
     @Test
-    fun `each principal has its own bucket`() = withApp(cfg = idConfig(legacy = true, rateLimit = 2)) {
-        repeat(2) { assertEquals(HttpStatusCode.OK, client.post("/connection_token") { bearerAuth(TOKEN) }.status) }
-        assertEquals(HttpStatusCode.TooManyRequests, client.post("/connection_token") { bearerAuth(TOKEN) }.status)
+    fun `the bucket is per principal, not shared with rejected callers`() = withApp(cfg = config(rateLimit = 2)) {
         val id = TestIdTokens.token()
         repeat(2) { assertEquals(HttpStatusCode.OK, client.post("/connection_token") { bearerAuth(id) }.status) }
         assertEquals(HttpStatusCode.TooManyRequests, client.post("/connection_token") { bearerAuth(id) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.post("/connection_token") { bearerAuth(STATIC_TOKEN) }.status)
     }
 
     @Test
@@ -221,9 +208,9 @@ class ApplicationTest {
         val wrongAud = TestIdTokens.token(TestIdTokens.claims("aud" to "https://wrong.invalid"))
         val unlisted = TestIdTokens.token(TestIdTokens.claims("email" to "intruder@example-project.iam.gserviceaccount.com"))
         val stripped = good.substringBeforeLast('.') + "." + GoogleIdTokenAuth.STRIPPED_SIGNATURE
-        val sent = listOf(good, wrongAud, unlisted, stripped, TOKEN, "wrong-legacy-token-value-0123456789")
+        val sent = listOf(good, wrongAud, unlisted, stripped, STATIC_TOKEN, "wrong-static-token-value-0123456789")
         val lines = captureLogs {
-            withApp(cfg = idConfig(legacy = true)) {
+            withApp(cfg = config()) {
                 for (t in sent) client.post("/connection_token") { bearerAuth(t) }
             }
         }
@@ -234,13 +221,11 @@ class ApplicationTest {
         }
         assertFalse(all.contains('@'), "an email leaked into the logs:\n$all")
         assertFalse(all.contains("eyJ"), "a JWT fragment leaked into the logs")
-        for (reason in listOf("reason=aud", "reason=not-allowed", "reason=stripped", "reason=mismatch")) {
+        for (reason in listOf("reason=aud", "reason=not-allowed", "reason=stripped")) {
             assertTrue(all.contains(reason), "missing $reason in:\n$all")
         }
         assertTrue(all.contains("-> 200 (invoker:ownterminal-test-invoker)"), all)
-        assertTrue(all.contains("-> 200 (legacy)"), all)
-        // A legacy token sent while ID-token auth is on must not also log an ID-token rejection.
-        assertEquals(4, lines.count { "auth rejected" in it }, all)
+        assertEquals(5, lines.count { "auth rejected" in it }, all)
     }
 
     @Test
@@ -254,7 +239,7 @@ class ApplicationTest {
             transportFactory = certs,
         )
         val lines = captureLogs {
-            withApp(stripe = fake, cfg = idConfig(legacy = false), auth = auth) {
+            withApp(stripe = fake, cfg = config(), auth = auth) {
                 val res = client.post("/connection_token") { bearerAuth(TestIdTokens.token()) }
                 assertEquals(HttpStatusCode.Unauthorized, res.status)
             }
@@ -262,16 +247,6 @@ class ApplicationTest {
         assertTrue(fake.calls.isEmpty())
         assertEquals(listOf(FakeGoogleCerts.GOOGLE_CERTS_URL), certs.requests)
         assertTrue(lines.any { "auth rejected: provider=google-id reason=certs-unavailable" in it }, lines.joinToString("\n"))
-    }
-
-    @Test
-    fun `module refuses an ID-token config without a verifier`() {
-        assertFailsWith<IllegalArgumentException> {
-            testApplication {
-                application { module(idConfig(legacy = true), FakeStripeGateway(), null) }
-                client.get("/health")
-            }
-        }
     }
 }
 

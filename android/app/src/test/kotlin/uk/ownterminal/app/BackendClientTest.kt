@@ -87,7 +87,7 @@ class BackendClientTest {
         assertEquals(TokenProblem.NOT_ENROLLED, TokenProblem.of(e))
     }
 
-    @Test fun `a 403 (closed or kill switch) is not retried and means the server refuses`() = withServer(403) { url ->
+    @Test fun `a 403 (server closed) is not retried and means the server refuses`() = withServer(403) { url ->
         val e = assertFailsWith<BackendException> { runBlocking { client(url).fetchConnectionToken() } }
         assertEquals(1, seen.size)
         assertEquals(1, fetches)
