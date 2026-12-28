@@ -51,7 +51,7 @@ class MessagesAndParsingTest {
         val processing = resultContent(ChargeOutcome.Unknown("pi_9", 500, UnknownCause.STILL_PROCESSING), 500)
         assertTrue(processing.lines.any { it.contains("still processing") })
         val server = resultContent(ChargeOutcome.Unknown("pi_9", 500, UnknownCause.SERVER_PROBLEM), 500)
-        assertTrue(server.lines.any { it.contains("payment server isn't working") }, "kill switch: not an internet problem")
+        assertTrue(server.lines.any { it.contains("payment server isn't working") }, "server closed: not an internet problem")
         assertTrue(server.lines.none { it.contains("internet connection") })
         val app = resultContent(ChargeOutcome.Unknown("pi_9", 500, UnknownCause.APP_PROBLEM), 500)
         assertTrue(app.lines.any { it.contains("open it again") }, "SDK didn't start: not an internet problem")

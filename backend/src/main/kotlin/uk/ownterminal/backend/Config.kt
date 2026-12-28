@@ -2,19 +2,17 @@ package uk.ownterminal.backend
 
 /**
  * Backend configuration, read from environment variables only.
- * The Stripe key never appears in logs, toString(), or error messages; nor do the API token or invoker emails.
+ * The Stripe key never appears in logs, toString(), or error messages; nor do invoker emails.
  */
 class AppConfig(
     val stripeSecretKey: String,
-    /** Legacy static bearer token (migration only). Null = the legacy provider isn't registered. */
-    val apiToken: String? = null,
     val port: Int = 8080,
     /** Optional `tml_...`: scopes connection tokens to this Terminal Location. */
     val stripeLocationId: String? = null,
     /** Max authenticated API calls per minute, per principal. */
     val rateLimitPerMinute: Int = 30,
-    /** Expected `aud` of Google ID tokens: the service URL. Null = ID-token auth off. */
-    val authAudience: String? = null,
+    /** Expected `aud` of Google ID tokens: the service URL. */
+    val authAudience: String,
     /** Invoker service-account emails (lowercase) whose Google ID tokens are accepted. */
     val allowedInvokers: Set<String> = emptySet(),
 ) {
@@ -30,19 +28,14 @@ class AppConfig(
 
     /** The one auth line logged at startup. No token, no emails. */
     val authSummary: String
-        get() {
-            val id = if (authAudience != null) "id-token (${allowedInvokers.size} invokers)" else "id-token: off"
-            return "auth: $id, legacy-token: ${if (apiToken != null) "on" else "off"}"
-        }
+        get() = "auth: id-token (${allowedInvokers.size} invokers)"
 
     override fun toString(): String =
-        "AppConfig(port=$port, stripeKey=<$stripeKeyKind>, apiToken=${if (apiToken != null) "<redacted>" else "none"}, " +
+        "AppConfig(port=$port, stripeKey=<$stripeKeyKind>, " +
             "stripeLocationId=$stripeLocationId, rateLimitPerMinute=$rateLimitPerMinute, " +
-            "authAudience=${if (authAudience != null) "<set>" else "none"}, allowedInvokers=${allowedInvokers.size})"
+            "authAudience=<set>, allowedInvokers=${allowedInvokers.size})"
 
     companion object {
-        const val MIN_API_TOKEN_LENGTH = 32
-
         /** Service-account emails only: the allow-list is for invoker SAs, never people's accounts. */
         private val SERVICE_ACCOUNT_EMAIL = Regex("^[a-z0-9][a-z0-9._-]*@[a-z0-9][a-z0-9.-]*\\.gserviceaccount\\.com$")
 
@@ -52,11 +45,10 @@ class AppConfig(
 
             val config = AppConfig(
                 stripeSecretKey = key,
-                apiToken = env["API_TOKEN"]?.trim()?.takeIf { it.isNotEmpty() },
                 port = env["PORT"]?.toIntOrNull() ?: 8080,
                 stripeLocationId = env["STRIPE_LOCATION_ID"]?.trim()?.takeIf { it.isNotEmpty() },
                 rateLimitPerMinute = env["RATE_LIMIT_PER_MINUTE"]?.toIntOrNull() ?: 30,
-                authAudience = env["AUTH_AUDIENCE"]?.trim()?.takeIf { it.isNotEmpty() },
+                authAudience = env["AUTH_AUDIENCE"]?.trim().orEmpty(),
                 allowedInvokers = parseInvokers(env["ALLOWED_INVOKERS"]),
             )
             config.validate(allowLive)
@@ -79,24 +71,17 @@ class AppConfig(
             "STRIPE_SECRET_KEY must be a Stripe test key (rk_test_ or sk_test_). Got: $stripeKeyKind. " +
                 "Live keys are refused unless ALLOW_LIVE_KEYS=true (owner approval required)."
         }
-        require(authAudience != null || apiToken != null) {
-            "No auth method configured: set AUTH_AUDIENCE + ALLOWED_INVOKERS (Google ID tokens) and/or API_TOKEN."
+        require(authAudience.isNotEmpty()) {
+            "AUTH_AUDIENCE is not set: set AUTH_AUDIENCE + ALLOWED_INVOKERS (Google ID tokens)."
         }
-        require(apiToken == null || apiToken.length >= MIN_API_TOKEN_LENGTH) {
-            "API_TOKEN must be at least $MIN_API_TOKEN_LENGTH characters. Generate one with: openssl rand -hex 32"
+        require(allowedInvokers.isNotEmpty()) {
+            "ALLOWED_INVOKERS is empty: no ID token could ever be accepted."
         }
-        if (authAudience != null) {
-            require(allowedInvokers.isNotEmpty()) {
-                "AUTH_AUDIENCE is set but ALLOWED_INVOKERS is empty: no ID token could ever be accepted."
-            }
-            require(authAudience.startsWith("https://") && authAudience.length > 8 && authAudience.none { it.isWhitespace() }) {
-                "AUTH_AUDIENCE must be the service's https URL, e.g. https://<service>-<number>.<region>.run.app"
-            }
-            require(!authAudience.endsWith("/")) {
-                "AUTH_AUDIENCE must not end with '/': the token's aud is compared exactly and Cloud Run's has no slash."
-            }
-        } else {
-            require(allowedInvokers.isEmpty()) { "ALLOWED_INVOKERS is set but AUTH_AUDIENCE isn't." }
+        require(authAudience.startsWith("https://") && authAudience.length > 8 && authAudience.none { it.isWhitespace() }) {
+            "AUTH_AUDIENCE must be the service's https URL, e.g. https://<service>-<number>.<region>.run.app"
+        }
+        require(!authAudience.endsWith("/")) {
+            "AUTH_AUDIENCE must not end with '/': the token's aud is compared exactly and Cloud Run's has no slash."
         }
         allowedInvokers.forEachIndexed { i, email ->
             // Position only, never the value: logs must not carry emails.

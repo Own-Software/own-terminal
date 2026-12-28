@@ -1,4 +1,4 @@
-"""Answers 403 to everything on 127.0.0.1:8082, like Cloud Run after the budget kill switch removed public access."""
+"""Answers 403 to everything on 127.0.0.1:8082, like Cloud Run after `mode.sh close`."""
 from http.server import BaseHTTPRequestHandler, HTTPServer
 class H(BaseHTTPRequestHandler):
     def _deny(self):

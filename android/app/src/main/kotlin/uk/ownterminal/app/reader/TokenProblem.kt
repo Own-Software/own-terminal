@@ -20,7 +20,7 @@ enum class TokenProblem {
     UNREACHABLE,
 
     /**
-     * Reached, but refused or broken on the server side: Cloud Run's 403 (service closed or the budget kill switch),
+     * Reached, but refused or broken on the server side: Cloud Run's 403 (service closed),
      * a backend error, or a Google/Keystore error the user can't fix. "Call for help".
      */
     SERVER_REFUSED,

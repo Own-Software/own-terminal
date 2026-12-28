@@ -55,7 +55,7 @@ dependencies {
 
 /**
  * Reads backend/.env (gitignored) so `./gradlew run` and the Stripe integration test
- * pick up STRIPE_SECRET_KEY / API_TOKEN without exporting them in the shell.
+ * pick up STRIPE_SECRET_KEY without exporting them in the shell.
  * Real environment variables always win over the file.
  */
 fun dotEnv(): Map<String, String> {

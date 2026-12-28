@@ -61,7 +61,7 @@ those models).
    - `.claude/skills/device-test/scripts/run_backend.sh` (real test backend on :8081; ready when
      `curl -s localhost:8081/health` answers). It accepts the same ID tokens as the test service: `AUTH_AUDIENCE` and
      `ALLOWED_INVOKERS` from `backend/.env`, else from `auth.audience` / `auth.invokerSa`.
-   - `python3 .claude/skills/device-test/scripts/fake403.py` (:8082, answers 403 like the budget kill switch)
+   - `python3 .claude/skills/device-test/scripts/fake403.py` (:8082, answers 403 like Cloud Run after `mode.sh close`)
    - only for `backend_mode cloud`: `python3 .claude/skills/device-test/scripts/cloud_relay.py` (:8083, passes requests
      unchanged to the test service at `auth.audience`). The service must be open: `infra/mode.sh open test` (~1-1.5
      min to take effect), and `infra/mode.sh close test` afterwards.

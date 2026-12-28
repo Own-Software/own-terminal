@@ -30,7 +30,7 @@ Tips, multi-currency, multi-user accounts, iOS, receipt printing, Tap to Pay on 
 
 ```
 Android app (Kotlin, Jetpack Compose, Stripe Terminal Android SDK)
-   |  HTTPS, bearer token
+   |  HTTPS, Google ID token (device key)
    v
 Backend (Kotlin + Ktor, decided) -> Stripe API
 ```
@@ -42,7 +42,7 @@ Backend (Kotlin + Ktor, decided) -> Stripe API
   - `GET /health`.
 - PaymentIntent creation happens in the app via the SDK (`card_present`, currency `gbp`, amount in **pence as an integer**). Put `receipt_email` and a `description` there.
 - The secret key lives only in backend environment variables. Never in the APK, never in git.
-- Backend auth for v1: a static bearer token sent by the app (set via build config / local properties, not committed), HTTPS only, rate limiting. Document that this is a deliberately light scheme for a single-user app, and list stronger options (Firebase Auth, per-device tokens) for later.
+- Backend auth for v1 (superseded: phones now sign in with a device key and Google ID tokens, and the static token is retired; see `docs/device-auth.md`): a static bearer token sent by the app (set via build config / local properties, not committed), HTTPS only, rate limiting. Document that this is a deliberately light scheme for a single-user app, and list stronger options (Firebase Auth, per-device tokens) for later.
 - Sanity limits in the app: minimum 30p (Stripe's GBP minimum), configurable maximum (default £1,000), reject non-numeric input.
 
 ## 4. Decisions
@@ -82,8 +82,8 @@ Ask the owner to confirm each item. Do not ask them to paste secrets into chat.
 
 ## 7. Phase 2: Backend
 
-- Implement `/health`, `/connection_token`, optional `/capture`, bearer-token middleware, structured logging **without** secrets or card data, CORS not needed.
-- Config via environment variables: `STRIPE_SECRET_KEY`, `API_TOKEN`, `PORT`.
+- Implement `/health`, `/connection_token`, optional `/capture`, ID-token auth (originally a bearer-token middleware), structured logging **without** secrets or card data, CORS not needed.
+- Config via environment variables: `STRIPE_SECRET_KEY`, `AUTH_AUDIENCE`, `ALLOWED_INVOKERS`, `PORT` (originally `API_TOKEN`, since retired).
 - Pin the Stripe API version explicitly.
 - Tests: unit tests with a mocked Stripe client; one integration test against Stripe test mode, skipped when `STRIPE_SECRET_KEY` is not set.
 - Dockerfile (multi-stage, non-root user).
@@ -127,7 +127,7 @@ test-mode backend** in Phase 5, which also proves the deployment. Phase 6 must n
 ### Additions
 - **Two Cloud Run services**, not one: `ownterminal-backend-test` (test key, used by debug builds and all testing) and,
   only when going live (Phase 6), `ownterminal-backend-live` (live key). Each has its own Secret Manager secrets (`STRIPE_SECRET_KEY`,
-  `API_TOKEN`, `STRIPE_LOCATION_ID`) and its own `API_TOKEN`, so a test build can never reach the live key.
+  `STRIPE_LOCATION_ID`; the API token is since retired), so a test build can never reach the live key.
   The live service keeps the backend's `ALLOW_LIVE_KEYS=true` guard and is not created before going live.
 - Secrets reach Secret Manager without being printed: from `backend/.env` via a pipe/`--data-file`, or typed by the
   owner. Never in chat, shell history, or the image.
@@ -140,7 +140,7 @@ test-mode backend** in Phase 5, which also proves the deployment. Phase 6 must n
 ### Hosting decision (do this first, present findings to the owner before deploying)
 Check against current Google Cloud pricing pages, not memory:
 - **Cost:** Cloud Run free tier (requests, vCPU-seconds, GiB-seconds per month), whether the chosen region (prefer `europe-west2`, London) is covered, Artifact Registry free storage, Secret Manager free allowance. Expected load is tiny (tens of requests per day). A billing account is required even for free usage: set a **budget alert** (e.g. £1) before deploying.
-- **Security:** HTTPS-only managed URL; secret key in **Secret Manager**, mounted as env var; dedicated service account with no extra roles; `min-instances 0`, low `max-instances` (e.g. 2) to cap cost and abuse; bearer-token check in the app; request logging without secrets. Note that the service must allow unauthenticated invocation at the IAM level (the phone cannot do Google IAM), so the bearer token is the only gate; consider Cloud Armor only if abuse appears.
+- **Security** (original plan; the services are now private, see `docs/device-auth.md`): HTTPS-only managed URL; secret key in **Secret Manager**, mounted as env var; dedicated service account with no extra roles; `min-instances 0`, low `max-instances` (e.g. 2) to cap cost and abuse; bearer-token check in the app; request logging without secrets. Note that the service must allow unauthenticated invocation at the IAM level (the phone cannot do Google IAM), so the bearer token is the only gate; consider Cloud Armor only if abuse appears.
 - **Cold starts:** a JVM Ktor service may take several seconds to start from zero. Fetch the connection token when the app opens, not when "Charge" is pressed, so the delay is hidden. If still too slow, consider a smaller runtime image or GraalVM native image, and report the trade-off rather than paying for always-on instances.
 
 If Cloud Run fails either check, use the **fallback**:

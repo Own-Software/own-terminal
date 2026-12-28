@@ -2,10 +2,9 @@
 # Switch the card-payment setup between TEST and LIVE, choose which phones may use it, or inspect it.
 #
 #   infra/mode.sh status [--no-phone]          each backend: PUBLIC / OPEN (phones: n/8) / CLOSED, its invoker IAM
-#                                              check, last kill-switch event, app version on the phone (over adb)
-#   infra/mode.sh open  test|live [--public]   let enrolled phones call the backend (adds the target's invoker service
-#                                              account); --public lets ANYONE call it (allUsers: migration only; live
-#                                              asks first)
+#                                              check, app version on the phone (over adb)
+#   infra/mode.sh open  test|live              let enrolled phones call the backend (adds the target's invoker service
+#                                              account)
 #   infra/mode.sh close test|live              nobody can call it: removes every member of roles/run.invoker and
 #                                              roles/run.servicesInvoker (closing live asks first)
 #   infra/mode.sh devices test|live            enrolled phone keys, whether each may sign in, slots used (max 8)
@@ -22,7 +21,7 @@
 # How access works: each backend is a private Cloud Run service. A phone signs a short JWT with its own key (kept in
 # the Android Keystore), swaps it at Google STS for a token of the target's invoker service account, and calls the
 # backend with a Google ID token. "open" lets that service account call the backend; "close" lets nobody (requests
-# are then refused by Google before they reach the backend, and aren't billed). The budget kill switch does the same.
+# are then refused by Google before they reach the backend, and aren't billed).
 # Names come from infra/ownterminal.conf (copy infra/ownterminal.conf.example). Run in your own terminal: switch/install/enrol
 # need the phone (Wireless debugging or USB; with several attached, choose one with ANDROID_SERIAL=<serial>), switch
 # needs the keystore password.
@@ -90,7 +89,7 @@ print(d.get("status", {}).get("url", "-"), "off" if a.get("run.googleapis.com/in
 }
 
 # iam_check <t>: prints on|off (see svc_info), and a warning when it is off: Cloud Run then lets anyone call the
-# service whatever its IAM policy says, so open/close (and the kill switch) change nothing that matters.
+# service whatever its IAM policy says, so open/close change nothing that matters.
 iam_check() {
   local info url iam svc
   svc=$(service_name "$1")
@@ -100,7 +99,7 @@ iam_check() {
   if [[ "$iam" == off ]]; then
     {
       echo "WARNING: $svc has its invoker IAM check turned OFF (--no-invoker-iam-check): ANYONE can call it, whatever"
-      echo "         its IAM policy says, so IAM (this script, the kill switch) can't lock it. Turn the check back on:"
+      echo "         its IAM policy says, so IAM (this script) can't lock it. Turn the check back on:"
       echo "         gcloud run services update $svc --invoker-iam-check --region=$REGION --project=$PROJECT"
     } >&2
   fi
@@ -209,24 +208,12 @@ for b in json.load(sys.stdin).get("bindings", []):
 # --- Commands ------------------------------------------------------------------------------------------------------
 
 open_svc() {
-  local t=${1:-} public=false svc sa members n
+  local t=${1:-} svc sa members n
   check_target "$t"
   check_names "$t"
-  [[ "${2:-}" == --public ]] && public=true
-  [[ -z "${2:-}" || $public == true ]] || die "unknown option ${2:-}"
+  [[ -z "${2:-}" ]] || { usage >&2; die "unknown option ${2:-}"; }
   svc=$(service_name "$t")
   iam_check "$t" >/dev/null
-  if $public; then
-    if [[ "$t" == live ]]; then
-      confirm live "open live --public" "This lets ANYONE reach the LIVE backend (only its own token check is left)." \
-        || die "not confirmed; nothing changed"
-    fi
-    gcloud run services add-iam-policy-binding "$svc" --region="$REGION" --project="$PROJECT" \
-      --member=allUsers --role=roles/run.invoker --quiet >/dev/null || die "couldn't add allUsers to $svc"
-    echo "$svc: PUBLIC (allUsers; for the migration to phone keys only). Takes effect within ~1 minute."
-    echo "Undo with: infra/mode.sh close $t && infra/mode.sh open $t"
-    return
-  fi
   sa=$(invoker_sa "$t")
   invoker_sa_exists "$t" || die "no service account $sa; run: infra/device-auth.sh setup $t"
   gcloud run services add-iam-policy-binding "$svc" --region="$REGION" --project="$PROJECT" \
@@ -549,7 +536,7 @@ check_phone_enrolled() {
 }
 
 status() {
-  local no_phone=false t svc info url iam members state n fired
+  local no_phone=false t svc info url iam members state n
   [[ "${1:-}" == --no-phone ]] && no_phone=true
   [[ -z "${1:-}" || $no_phone == true ]] || die "unknown option $1"
   check_names test
@@ -574,9 +561,6 @@ status() {
     awk -v sa="serviceAccount:$(invoker_sa "$t")" 'NF == 2 && $2 != sa &&$2 != "allUsers" && $2 != "allAuthenticatedUsers" {
       printf "%-22s other invoker: %s (%s)\n", "", $2, $1 }' <<<"$members"
   done
-  fired=$(gcloud logging read 'resource.labels.service_name="budget-killswitch" AND textPayload:"KILL SWITCH"' \
-    --project="$PROJECT" --freshness=31d --limit=1 --format='value(timestamp)' 2>/dev/null || true)
-  [[ -n "$fired" ]] && echo "Budget kill switch last fired: $fired (last 31 days; if that wasn't a test, see docs/deploy.md)"
   if $no_phone; then :
   elif adb_ready ""; then echo "Phone app: $(installed_version)"
   else echo "Phone app: (phone not connected)"; fi

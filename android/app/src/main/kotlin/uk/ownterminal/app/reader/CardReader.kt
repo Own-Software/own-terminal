@@ -131,7 +131,7 @@ enum class UnknownCause {
     /** No answer: usually the phone's internet. */
     NO_ANSWER,
 
-    /** Our backend was reached but refused (e.g. the budget kill switch's 403): the internet is fine. */
+    /** Our backend was reached but refused (e.g. the closed server's 403): the internet is fine. */
     SERVER_PROBLEM,
 
     /** Stripe answered, but the payment is still being processed. */

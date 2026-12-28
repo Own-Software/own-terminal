@@ -7,15 +7,15 @@ plus a tiny Kotlin/Ktor backend that holds the Stripe secret key.
 
 | Path | What |
 |------|------|
-| `backend/` | Ktor service: `GET /health`, `POST /connection_token` (bearer token). JDK 17, Gradle. |
+| `backend/` | Ktor service: `GET /health`, `POST /connection_token` (Google ID token from the phone's device key, see [device auth](docs/device-auth.md)). JDK 17, Gradle. |
 | `android/` | Android app (Kotlin, Jetpack Compose, Stripe Terminal SDK 6.0.0). |
-| `docs/` | [Dev setup](docs/dev-setup.md), [decisions](docs/decisions.md), test report, deploy and user guides. |
+| `docs/` | [Dev setup](docs/dev-setup.md), [device auth](docs/device-auth.md) (enrol and revoke phones), [decisions](docs/decisions.md), test report, deploy and user guides. |
 
 ## Quick start (development)
 
 ```bash
 # Backend
-cp backend/.env.example backend/.env   # fill in rk_test_ key + API token
+cp backend/.env.example backend/.env   # fill in rk_test_ key, AUTH_AUDIENCE, ALLOWED_INVOKERS
 cd backend && ./gradlew test run
 
 # Android (phone connected over adb, see docs/dev-setup.md)

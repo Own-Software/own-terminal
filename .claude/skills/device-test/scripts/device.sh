@@ -51,7 +51,7 @@ net_on() {
 #   real   -> the real test backend on the development machine, :8081 (run_backend.sh)
 #   cloud  -> the deployed TEST service (ownterminal-backend-test) through cloud_relay.py on :8083; it must be open to
 #             phones (infra/mode.sh open test) and this phone's debug key enrolled (dt_enrol)
-#   refuse -> fake403.py on :8082, answering 403 like Cloud Run after the budget kill switch
+#   refuse -> fake403.py on :8082, answering 403 like Cloud Run after mode.sh close
 #   down   -> nothing (connection refused)
 backend_mode() {
   case $1 in

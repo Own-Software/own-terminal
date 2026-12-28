@@ -7,7 +7,7 @@
 PROJECT=your-gcp-project-id
 REGION=europe-west2
 
-# Cloud Run services are <SERVICE_PREFIX><target> (the budget kill switch locks every service with this prefix).
+# Cloud Run services are <SERVICE_PREFIX><target>.
 SERVICE_PREFIX=ownterminal-backend-
 
 # Workload Identity Federation for phone keys: one pool per target, one OIDC provider (uploaded JWKS) in it.
