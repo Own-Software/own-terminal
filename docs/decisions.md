@@ -2,6 +2,17 @@
 
 Newest first. Each entry: what, why, and where it differs from the plan.
 
+## 2026-12-28: Live is private; static token and budget kill switch retired
+
+- **What.** Live now works like test: only enrolled phones get in, `allUsers` and `API_TOKEN` are gone from the service,
+  and the token's secret is deleted. The deployed `budget-killswitch` function, its Pub/Sub topic, service account and
+  custom role were removed on 2026-12-17; the £1 budget only sends emails.
+- **Why.** The static token and the kill switch protected a public service. Google now refuses strangers before a
+  request reaches the container, and doesn't bill refused requests. A key per phone can also be revoked on its own.
+- **Residual risk.** Spend from an enrolled phone, or from any other cause, only triggers an email. The emergency stop
+  is `infra/mode.sh close test|live`; each service is capped at 2 instances.
+- The backend still supports `API_TOKEN`, and the kill switch's code is still in `infra/`, but neither is in use.
+
 ## 2026-11-24: The app signs in with its device key; `BACKEND_API_TOKEN` removed
 
 - **No shared secret in the app any more.** `BackendClient` asks `IdTokenProvider` for the Google ID token and sends it

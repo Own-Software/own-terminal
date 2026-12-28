@@ -10,27 +10,28 @@ install the release app. Commands are shown for **test** (`ownterminal-backend-t
 |-------|------|-------|
 | GCP project | `YOUR_PROJECT_ID` | Region `europe-west2` (London) for everything |
 | Backend | Cloud Run `ownterminal-backend-test` | `https://ownterminal-backend-test-PROJECT_NUMBER.europe-west2.run.app`; min 0 / max 2 instances, 1 vCPU, 512 MiB, 30 s timeout, startup CPU boost |
-| Backend (live) | Cloud Run `ownterminal-backend-live` | `https://ownterminal-backend-live-PROJECT_NUMBER.europe-west2.run.app`; SA `ownterminal-backend-live@…`, secrets `ownterminal-live-*`, `ALLOW_LIVE_KEYS=true`; still `allUsers`, no auth env vars yet (see "Live service") |
-| Runtime identity | SA `ownterminal-backend-test@…` | No project roles; only `secretAccessor` on its 3 secrets |
-| Secrets | `ownterminal-test-stripe-secret-key`, `ownterminal-test-api-token`, `ownterminal-test-stripe-location-id` | Secret Manager, stored in London only, mounted as env vars `STRIPE_SECRET_KEY`, `API_TOKEN`, `STRIPE_LOCATION_ID` |
+| Backend (live) | Cloud Run `ownterminal-backend-live` | `https://ownterminal-backend-live-PROJECT_NUMBER.europe-west2.run.app`; SA `ownterminal-backend-live@…`, secrets `ownterminal-live-*`, `ALLOW_LIVE_KEYS=true`; private, same auth settings as test with the live names (see "Live service") |
+| Runtime identity | SA `ownterminal-backend-test@…` | No project roles; only `secretAccessor` on its 2 secrets |
+| Secrets | `ownterminal-test-stripe-secret-key`, `ownterminal-test-stripe-location-id` | Secret Manager, stored in London only, mounted as env vars `STRIPE_SECRET_KEY`, `STRIPE_LOCATION_ID`. The static API token's secrets are deleted, test and live |
 | Auth settings (test) | env vars `AUTH_AUDIENCE`, `ALLOWED_INVOKERS` | Not secret. `AUTH_AUDIENCE` = the service URL above; `ALLOWED_INVOKERS` = `ownterminal-test-invoker@YOUR_PROJECT_ID.iam.gserviceaccount.com` |
 | Images | Artifact Registry `ownterminal` (Docker) | Private. Cleanup policy keeps the newest 3 versions per image (`infra/ar-cleanup-policy.json`) |
 | Build uploads | Bucket `YOUR_PROJECT_ID-build-staging` | Public access prevented; objects deleted after 7 days |
 | Builder | SA `ownterminal-builder@…` | Log writer, storage object viewer, Artifact Registry writer on `ownterminal` only |
-| Budget | "ownterminal £1 (kill switch)" | £1/month, this project only; alerts at 50/100/500 % by email (billing admins) and to Pub/Sub `budget-alerts` |
-| Kill switch | Cloud Run function `budget-killswitch` | Private; SA `budget-killswitch@…` with custom role `ownterminalKillSwitch` (list/get Cloud Run services, get/set their IAM policy); removes all invokers |
+| Budget | "ownterminal £1 (email alerts)" | £1/month, this project only; emails at 50/100/500 % to billing admins. Nothing is stopped automatically |
+| Kill switch | none | **Not deployed** (removed 2026-12-17). The code is still in `infra/budget-killswitch`; see "Optional: automatic kill switch" |
 
 **Two gates.** Google lets a request through only with a valid ID token for an allowed invoker (see "How access works"
-below; a live service starts as `allUsers` until its phones use their keys). The backend then checks `Authorization: Bearer`
+below). The backend then checks `Authorization: Bearer`
 itself and accepts either:
 
 - a **Google ID token** (`AUTH_AUDIENCE` + `ALLOWED_INVOKERS` set): signature against Google's certs, `iss`
   `https://accounts.google.com`, `aud` = `AUTH_AUDIENCE` exactly, not expired, `email_verified`, `email` in
   `ALLOWED_INVOKERS` (case-insensitive). Principal `invoker:<service account name>`.
-- the **legacy static token** (`API_TOKEN`, only while it is mounted; migration only). Principal `legacy`.
+- the **legacy static token** (`API_TOKEN`, only while it is mounted; for migrating old apps). Principal `legacy`.
+  Neither deployed service has it any more.
 
 Startup refuses no auth method at all, and `AUTH_AUDIENCE` without `ALLOWED_INVOKERS`; it logs one line such as
-`auth: id-token (1 invokers), legacy-token: on`. Every failure is 401; each refusal logs one line
+`auth: id-token (1 invokers), legacy-token: off`. Every failure is 401; each refusal logs one line
 `auth rejected: provider=<google-id|legacy-token> reason=<code>` and never the token or the email. Codes: `aud`,
 `iss`, `expired`, `no-exp`, `alg`, `sig`, `stripped` (Cloud Run removed the signature, i.e. the token came only via
 `X-Serverless-Authorization`), `malformed`, `certs-unavailable` (Google's certs couldn't be fetched),
@@ -42,7 +43,7 @@ line, e.g. `POST /connection_token -> 200 (invoker:ownterminal-test-invoker)`. T
 All free at our usage. The free allowances are per **billing account** (shared with any other project on it):
 Cloud Run 180,000 vCPU-s, 360,000 GiB-s and 2 M requests per month (a money discount at Tier 1 prices; London is Tier
 2, so a little less goes further); Artifact Registry 0.5 GB; Secret Manager 6 active secret versions and 10,000 reads;
-Cloud Build 2,500 build-minutes. Watch the **6 secret versions**: test uses 3, live uses 3. When rotating a
+Cloud Build 2,500 build-minutes. Watch the **6 secret versions**: test uses 2, live uses 2. When rotating a
 secret, **destroy** the old version (disabled versions still count).
 
 ## Switching between test and live: `infra/mode.sh`
@@ -85,10 +86,10 @@ everything else before it reaches the backend (not billed).
 - `enrol` and `revoke` re-upload the whole key list, so only one of them runs per target at a time: a second one
   stops at once (`flock` on `${XDG_RUNTIME_DIR:-/tmp}/ownterminal-keys-<project>-<target>.lock`; this computer only).
 - **Open** (`open`) gives `roles/run.invoker` to the target's invoker service account only. It warns if `allUsers`
-  is still there; to drop it: `close` then `open`. `--public` (the old switch) exists only while a live app still
-  uses the static token; it goes away once the live phones use their keys.
+  is still there; to drop it: `close` then `open`. `--public` is only for migrating apps that still
+  use the static token; neither service needs it.
 - **Close** (`close`) removes **every** member of `roles/run.invoker` and `roles/run.servicesInvoker` (phones,
-  `allUsers`, anyone else), exactly what the budget kill switch removes. Measured: a phone that already had a token
+  `allUsers`, anyone else), exactly what the optional budget kill switch removes. Measured: a phone that already had a token
   was refused ~1.5 min after `close` (opening took ~1.5 min too; in earlier tests removing `allUsers` took ~30 s and
   re-adding it ~10 s).
 - `open` and `close` warn when the service was deployed with `--no-invoker-iam-check`: Cloud Run then lets anyone
@@ -129,7 +130,19 @@ They cover `lib.sh` reading `ownterminal.conf` as data (never running it) and re
 `check_names`, `open`/`close` failing loudly at every step (also when called as `switch` calls `close`), the invoker
 IAM check warning, `revoke` with a bad key list, the enrol/revoke lock, and `bash -n` on every script.
 
-## Overspend protection (kill switch)
+## Budget and overspend
+
+- The £1/month budget sends **emails only** (50/100/500 %, billing admins). **Nothing stops spending automatically**,
+  and billing data arrives hours late.
+- Both services are private: Google refuses requests without a valid ID token before they reach the container, and
+  doesn't bill them. Each service is limited to 2 instances.
+- Emergency stop by hand: `infra/mode.sh close test` or `infra/mode.sh close live` (asks you to type 'close live').
+  It removes every invoker, so no phone can connect. Undo it with `infra/mode.sh open test|live`.
+
+## Optional: automatic kill switch
+
+**Not deployed.** It protected the services while they were public. This section applies only if you deploy it
+yourself ("One-time setup" below).
 
 - When the month's **actual** spend on this project reaches the budget (£1), the function removes **every** invoker
   binding (`roles/run.invoker` and `roles/run.servicesInvoker`, whatever the member: `allUsers`, invoker service
@@ -216,7 +229,7 @@ Check after every deploy (tokens never printed). The service is private, so with
 U=https://ownterminal-backend-test-PROJECT_NUMBER.europe-west2.run.app
 curl -s -o /dev/null -w '%{http_code}\n' -X POST $U/connection_token  # 403 (Google)
 gcloud logging read 'resource.labels.service_name="ownterminal-backend-test" AND jsonPayload.message:"auth:"' \
-  --project YOUR_PROJECT_ID --freshness=10m --format='value(jsonPayload.message)'   # auth: id-token (1 invokers), legacy-token: on
+  --project YOUR_PROJECT_ID --freshness=10m --format='value(jsonPayload.message)'   # auth: id-token (1 invokers), legacy-token: off
 ```
 
 End to end, with the test service open (`infra/mode.sh open test`, ~1-1.5 min) and an enrolled key, these were the
@@ -246,27 +259,29 @@ gcloud secrets versions destroy <OLD_VERSION> --secret=ownterminal-test-stripe-s
 gcloud run deploy ownterminal-backend-test --image=<CURRENT_IMAGE> --region=europe-west2 --project=$P   # new instances read :latest
 ```
 
-`ownterminal-test-api-token` is only for older app builds: newer builds sign in with the
-phone's key and send no API token. Rotating it (e.g. `openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add
-…`) only affects such old builds, which need `release.backend.apiToken` and a rebuild from an older commit.
+There is no API token secret: the app signs in with the phone's key.
 
 ## One-time setup (already done; for rebuilding from scratch)
 
 The organisation enforces "no automatic roles for default service accounts", so every job has its own service account.
 In order: enable APIs (`run`, `artifactregistry`, `secretmanager`, `cloudbuild`, `billingbudgets`, `cloudbilling`,
-`pubsub`, `cloudfunctions`, `eventarc`, `iam`, `cloudresourcemanager`); `gcloud config set billing/quota_project
+`iam`, `cloudresourcemanager`); `gcloud config set billing/quota_project
 YOUR_PROJECT_ID`; create the Artifact Registry repo + cleanup policy, staging bucket (`--uniform-bucket-level-access
---public-access-prevention`, lifecycle `infra/staging-lifecycle.json`), the three service accounts, Pub/Sub topic
-`budget-alerts`, the custom role and bindings listed in the table above, and the budget:
+--public-access-prevention`, lifecycle `infra/staging-lifecycle.json`), the service accounts and bindings listed in the table above,
+and the budget:
 
 ```bash
-gcloud billing budgets create --billing-account=$(gcloud billing accounts list --format="value(name)" --limit=1) --display-name="ownterminal £1 (kill switch)" \
+gcloud billing budgets create --billing-account=$(gcloud billing accounts list --format="value(name)" --limit=1) --display-name="ownterminal £1 (email alerts)" \
   --budget-amount=1GBP --filter-projects=projects/YOUR_PROJECT_ID \
-  --threshold-rule=percent=0.5 --threshold-rule=percent=1.0 --threshold-rule=percent=5.0 \
-  --notifications-rule-pubsub-topic=projects/YOUR_PROJECT_ID/topics/budget-alerts
+  --threshold-rule=percent=0.5 --threshold-rule=percent=1.0 --threshold-rule=percent=5.0
 ```
 
-The kill-switch function (from `infra/budget-killswitch`):
+(No Pub/Sub rule: the default notification goes to billing admins by email.)
+
+Optional, the kill switch (not deployed today). It also needs the APIs `pubsub`, `cloudfunctions` and `eventarc`; the
+Pub/Sub topic `budget-alerts`; `--notifications-rule-pubsub-topic=projects/YOUR_PROJECT_ID/topics/budget-alerts` on the
+budget; and a service account `budget-killswitch` with a custom role `ownterminalKillSwitch` (list/get Cloud Run
+services, get/set their IAM policy). The function (from `infra/budget-killswitch`):
 
 ```bash
 P=YOUR_PROJECT_ID; R=europe-west2; SA=iam.gserviceaccount.com
@@ -286,19 +301,20 @@ Gotchas met: the trigger needed `roles/eventarc.eventReceiver` on the function's
 (`service-PROJECT_NUMBER@gcf-admin-robot.iam.gserviceaccount.com`).
 
 Backend service: secrets created with `--replication-policy=user-managed --locations=europe-west2 --data-file=-`
-(piped from `backend/.env`; the API token from `openssl rand -hex 32`). The service is **private** from the first
-deploy. Its auth settings need its URL, which exists only after that deploy, so it takes two steps (`T=test`; for
-live `T=live`, which also needs `--set-env-vars=ALLOW_LIVE_KEYS=true` in step 1). Until step 2 only the legacy
-`API_TOKEN` is accepted (and, the service being private, nobody gets through to use it yet).
+(piped from `backend/.env`). The service is **private** from the first deploy. Its auth settings need its URL, which
+exists only after that deploy, so it takes two steps: step 1 sets a placeholder audience (the backend refuses to start
+without an auth method), step 2 the real one. `T=test`; for live `T=live`, and add `,ALLOW_LIVE_KEYS=true` to step 1's
+`--set-env-vars` (a second `--set-env-vars` would replace the first).
 
 ```bash
 P=YOUR_PROJECT_ID; R=europe-west2; SA=iam.gserviceaccount.com; T=test
 # 1. Deploy, private (no allUsers).
 gcloud run deploy ownterminal-backend-$T --image=$IMG --region=$R --project=$P \
   --service-account=ownterminal-backend-$T@$P.$SA \
-  --set-secrets=STRIPE_SECRET_KEY=ownterminal-$T-stripe-secret-key:latest,API_TOKEN=ownterminal-$T-api-token:latest,STRIPE_LOCATION_ID=ownterminal-$T-stripe-location-id:latest \
+  --set-secrets=STRIPE_SECRET_KEY=ownterminal-$T-stripe-secret-key:latest,STRIPE_LOCATION_ID=ownterminal-$T-stripe-location-id:latest \
   --min-instances=0 --max-instances=2 --cpu=1 --memory=512Mi --timeout=30 --cpu-boost \
-  --ingress=all --no-allow-unauthenticated --labels=app=ownterminal,env=$T
+  --ingress=all --no-allow-unauthenticated --labels=app=ownterminal,env=$T \
+  --set-env-vars=AUTH_AUDIENCE=https://placeholder.invalid,ALLOWED_INVOKERS=ownterminal-$T-invoker@$P.$SA
 # 2. Its URL as the token audience (the https://<service>-<project number>.<region>.run.app form, which the app
 #    calls), and the invoker service account as the only allowed caller. --update-env-vars keeps the others.
 U=$(gcloud run services describe ownterminal-backend-$T --region=$R --project=$P \
@@ -310,8 +326,7 @@ gcloud run services update ownterminal-backend-$T --region=$R --project=$P \
 
 Then the phone side (see "How access works"): `infra/device-auth.sh setup $T` (pool and invoker service account),
 `infra/mode.sh enrol $T [IP:PORT]` (the phone's key), and `infra/mode.sh open $T` (lets the invoker service account
-call the backend). Don't run step 1 against live while the live app still uses the static token alone:
-`--no-allow-unauthenticated` removes `allUsers`, which locks that app out.
+call the backend).
 
 ## Release app
 
@@ -354,9 +369,8 @@ app and can be removed with `adb uninstall uk.ownterminal.app.debug` before the 
 
 ## Live service (Phase 6, optional)
 
-`ownterminal-backend-live` is created only after the owner approves going live: a separate service with its own SA
-`ownterminal-backend-live@…`, its own three secrets (`ownterminal-live-*`, live restricted key piped from `backend/.env.live`),
-its own `API_TOKEN`, and `ALLOW_LIVE_KEYS=true`. It starts as `allUsers` with only the legacy token, until the live app
-uses its phone key; then it gets `AUTH_AUDIENCE`/`ALLOWED_INVOKERS` (step 2 above, `T=live`) and `infra/mode.sh
-close live && infra/mode.sh open live` drops `allUsers`. Its name starts with `ownterminal-backend-`, so the kill switch
-covers it automatically.
+`ownterminal-backend-live` is created only after the owner approves going live. It is a separate private service with its
+own SA `ownterminal-backend-live@…`, its own two secrets (`ownterminal-live-*`, live restricted key piped from
+`backend/.env.live`), `ALLOW_LIVE_KEYS=true`, and the same `AUTH_AUDIENCE`/`ALLOWED_INVOKERS` settings as test, with the
+live URL and `ownterminal-live-invoker@…`. Phones are enrolled with `infra/mode.sh enrol live`, and the service is opened
+with `infra/mode.sh open live`. Phones that aren't enrolled can't connect: there is no static token and no public access.
