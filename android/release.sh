@@ -4,8 +4,8 @@
 # environment and in one non-daemon Gradle run, and is cleared on exit.
 #
 # Usage: android/release.sh [test|live]   (default test; run in your own terminal, not through an agent)
-#   test: release.backend.* in local.properties -> ownterminal-backend-test (Stripe test mode, no real money)
-#   live: release.live.backend.* -> ownterminal-backend-live (REAL MONEY)
+#   test: release.backend.* in local.properties -> the test service (Stripe test mode, no real money)
+#   live: release.live.backend.* -> the live service (REAL MONEY)
 set -euo pipefail
 cd "$(dirname "$0")"
 
